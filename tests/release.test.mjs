@@ -98,7 +98,11 @@ test("signed releases require matching keys and sign exactly the NSH-framed mani
   assert.throws(() => prepareAssets(dir, app, seed), /Set both/);
   assert.throws(() => prepareAssets(dir, config, ""), /Set both/);
   assert.throws(() => prepareAssets(dir, config, "invalid"), /32-byte/);
-  assert.throws(() => prepareAssets(dir, config, Buffer.alloc(32).toString("base64")), /does not match/);
+  // Node can reject the mismatched Ed25519 pair during JWK import or at verification.
+  assert.throws(
+    () => prepareAssets(dir, config, Buffer.alloc(32).toString("base64")),
+    /^(?:TypeError: Invalid JWK OKP key|Error: NSTATS_UPDATE_PRIVATE_KEY does not match updater\.publicKey)$/,
+  );
   assert.deepEqual(readdirSync(dir).sort(), [...files].sort());
 
   prepareAssets(dir, config, seed + "\n");
