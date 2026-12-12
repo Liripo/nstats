@@ -1,0 +1,46 @@
+{
+  "name": "NStats",
+  "nsh": "=0.9.0",
+  "id": "com.liripo.nstats",
+  "version": "0.1.0",
+  "build": 1,
+  "entry": "App.tsx",
+  "dependencies": {
+    "nstats-native": { "path": "ext/nstats-native" }
+  },
+  "icon": "assets/app.png",
+  "appearance": "system",
+  "theme": "./theme.json",
+  "locales": ["zh-CN", "en-US"],
+  "singleInstance": true,
+  "updater": { "github": "Liripo/nstats" },
+  "application": { "quitMode": "explicit" },
+  "window": {
+    "title": "NStats",
+    "defaultSize": { "width": 1140, "height": 748 },
+    "minSize": { "width": 540, "height": 460 }
+  },
+  "capabilities": {
+    "application": true,
+    "network": {
+      "http": [
+        { "host": "api.github.com", "scheme": "https", "port": 443, "methods": ["GET"], "paths": ["/repos/Liripo/nstats/releases/latest"] }
+      ]
+    },
+    "openUrl": { "schemes": ["https"] },
+    "windows": { "kinds": ["normal", "popup", "overlay"], "max": 4, "overlay": true },
+    "process": {
+      "execute": [
+        "powershell.exe",
+        "/bin/ps",
+        "/usr/bin/top",
+        "/usr/sbin/sysctl",
+        "/bin/df",
+        "/usr/sbin/netstat",
+        "/sbin/route",
+        "/usr/sbin/ioreg",
+        "/usr/sbin/system_profiler"
+      ]
+    }
+  }
+}

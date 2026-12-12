@@ -1,0 +1,13 @@
+{
+  "name": "nstats-intro",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "render": "node render.mjs && npm run webp",
+    "webp": "ffmpeg -hide_banner -loglevel error -y -i ../nstats-intro.mp4 -vf fps=20,scale=960:540:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt601 -c:v libwebp_anim -quality 82 -loop 0 -an ../nstats-intro.webp"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2",
+    "three": "0.187.0"
+  }
+}

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+  <title>NStats</title>
+  <defs>
+    <linearGradient id="green" gradientUnits="userSpaceOnUse" x1="17" y1="71" x2="83" y2="29">
+      <stop offset="0" stop-color="#B9F17C"/>
+      <stop offset="0.5" stop-color="#8CF685"/>
+      <stop offset="1" stop-color="#47E99B"/>
+    </linearGradient>
+  </defs>
+  <rect width="100" height="100" rx="24" fill="#000000"/>
+  <path d="M17 71H26L36 28L64 72L74 29H83" fill="none" stroke="url(#green)"
+        stroke-width="11.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

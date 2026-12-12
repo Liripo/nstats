@@ -1,0 +1,135 @@
+name: Desktop release
+
+on:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
+      prerelease: ${{ steps.validate.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --test tests/release.test.mjs
+      - id: validate
+        run: node release/version.mjs
+
+  build:
+    needs: prepare
+    name: Package ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x64
+            runner: windows-latest
+            installer: '-setup.exe'
+            archive: '-update.zip'
+          - platform: macos-arm64
+            runner: macos-15
+            installer: .dmg
+            archive: .tar.gz
+          - platform: macos-x64
+            runner: macos-15-intel
+            installer: .dmg
+            archive: .tar.gz
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: '0.9.0'
+      - name: Check, test and build
+        shell: bash
+        run: |
+          nsh --version
+          nsh check
+          nsh test
+          nsh build --release
+      - name: Create Windows installer and update archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+          }
+          ./release/windows.ps1
+      - name: Create macOS disk image and update archive
+        if: runner.os == 'macOS'
+        run: sh release/macos.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nstats-${{ matrix.platform }}
+          path: |
+            dist/nstats-${{ needs.prepare.outputs.version }}-${{ matrix.platform }}${{ matrix.installer }}
+            dist/nstats-${{ needs.prepare.outputs.version }}-${{ matrix.platform }}${{ matrix.archive }}
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: nstats-*
+          merge-multiple: true
+          path: dist
+      - name: Verify packages and prepare the NSH update manifest and checksums
+        env:
+          NSTATS_UPDATE_PRIVATE_KEY: ${{ secrets.NSTATS_UPDATE_PRIVATE_KEY }}
+        run: node release/assets.mjs
+      - name: Publish after every file is uploaded
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          [[ "$sha" == "$(git rev-parse HEAD)" ]] || { echo 'Tag moved since build'; exit 1; }
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            [[ "$draft" == true ]] || { echo 'Already published. Use a new version tag.'; exit 1; }
+          else
+            gh release create "$TAG" --verify-tag --draft --title "NStats $TAG" --generate-notes --prerelease="$PRERELEASE"
+          fi
+          gh release upload "$TAG" dist/* --clobber
+          # A retried draft can contain obsolete assets from a previous workflow.
+          gh release view "$TAG" --json assets --jq '.assets[].name' | LC_ALL=C sort |
+            diff -u <(cd dist && printf '%s\n' * | LC_ALL=C sort) -
+          gh release edit "$TAG" --draft=false --prerelease="$PRERELEASE"
