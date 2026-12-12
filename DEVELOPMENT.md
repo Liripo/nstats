@@ -65,13 +65,20 @@ Windows 用户通过 `dist/*-windows-x64-setup.exe` 安装。打包脚本还会�
 
 ### macOS
 
-在目标架构的 Mac 上运行 [macOS 打包脚本](release/macos.sh)。
+在 Mac 上运行 [macOS 打包脚本](release/macos.sh)。默认按本机架构打包。
 
 ```sh
 sh release/macos.sh
 ```
 
-脚本按 `uname -m` 选择架构，使用临时签名并验证磁盘映像。Apple 芯片版输出 `dist/*-macos-arm64.dmg`，Intel 版输出 `dist/*-macos-x64.dmg`。每个架构还会生成一个同名前缀的 `.tar.gz` 更新包，归档根目录为签名后的 `NStats.app/`。
+GitHub Actions 在 Apple 芯片上构建两个 macOS 版本。要在 Apple 芯片上打包 Intel 版，请安装对应的 Rust 目标并指定架构。
+
+```sh
+rustup target add x86_64-apple-darwin
+sh release/macos.sh x86_64
+```
+
+脚本用 `lipo` 核对可执行文件架构，使用临时签名并验证磁盘映像。Apple 芯片版输出 `dist/*-macos-arm64.dmg`，Intel 版输出 `dist/*-macos-x64.dmg`。每个架构还会生成一个同名前缀的 `.tar.gz` 更新包，归档根目录为签名后的 `NStats.app/`。
 
 ## 推送版本标签并发布
 

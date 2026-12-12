@@ -34,7 +34,7 @@ jobs:
     needs: prepare
     name: Package ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -45,10 +45,12 @@ jobs:
             archive: '-update.zip'
           - platform: macos-arm64
             runner: macos-15
+            arch: arm64
             installer: .dmg
             archive: .tar.gz
           - platform: macos-x64
-            runner: macos-15-intel
+            runner: macos-15
+            arch: x86_64
             installer: .dmg
             archive: .tar.gz
     steps:
@@ -62,13 +64,13 @@ jobs:
       - uses: native-shell/setup-nsh@v1
         with:
           version: '0.9.0'
-      - name: Check, test and build
-        shell: bash
-        run: |
-          nsh --version
-          nsh check
-          nsh test
-          nsh build --release
+      - run: nsh --version
+      - name: Check project
+        run: nsh check
+      - name: Run tests
+        run: nsh test
+      - name: Build application
+        run: nsh build --release
       - name: Create Windows installer and update archive
         if: runner.os == 'Windows'
         shell: pwsh
@@ -78,9 +80,12 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
           }
           ./release/windows.ps1
+      - name: Install Intel macOS target
+        if: matrix.arch == 'x86_64'
+        run: rustup target add x86_64-apple-darwin
       - name: Create macOS disk image and update archive
         if: runner.os == 'macOS'
-        run: sh release/macos.sh
+        run: sh release/macos.sh "${{ matrix.arch }}"
       - uses: actions/upload-artifact@v7
         with:
           name: nstats-${{ matrix.platform }}

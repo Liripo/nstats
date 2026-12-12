@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-arch=$(uname -m)
+arch=${1:-$(uname -m)}
 case "$arch" in
   arm64) platform=macos-arm64 ;;
   x86_64) platform=macos-x64 ;;
@@ -11,6 +11,8 @@ version=$(plutil -extract version raw -o - nsh.json)
 icon=$(plutil -extract icon raw -o - nsh.json)
 nsh package --target macos --arch "$arch" --icon "$icon" --out .nsh/release
 app=".nsh/release/NStats.app"
+executable=$(plutil -extract CFBundleExecutable raw -o - "$app/Contents/Info.plist")
+lipo "$app/Contents/MacOS/$executable" -verify_arch "$arch"
 bundle_icon=$(plutil -extract CFBundleIconFile raw -o - "$app/Contents/Info.plist")
 case "$bundle_icon" in
   *.icns) ;;
