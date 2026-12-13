@@ -65,12 +65,16 @@ fn meter() -> HWND {
     null_mut()
 }
 
-fn owned(window: HWND) -> bool {
+fn process_id(window: HWND) -> u32 {
     let mut owner = 0;
     unsafe {
         GetWindowThreadProcessId(window, &mut owner);
     }
-    owner == std::process::id()
+    owner
+}
+
+fn owned(window: HWND) -> bool {
+    process_id(window) == std::process::id()
 }
 
 fn above(upper: HWND, mut lower: HWND) -> bool {
@@ -95,6 +99,18 @@ fn monitor(bar: HWND) -> Option<(HMONITOR, RECT)> {
     (unsafe { GetMonitorInfoW(monitor, &mut info) } != 0).then_some((monitor, info.rcMonitor))
 }
 
+fn shell_surface(class: &str, process: u32, explorer: u32) -> bool {
+    match class {
+        // Windows 11 hosts grouped taskbar thumbnails in a screen-sized XAML window.
+        "XamlExplorerHostIslandWindow" => process != 0 && process == explorer,
+        "WorkerW"
+        | "Progman"
+        | "TopLevelWindowForOverflowXamlIsland"
+        | "NotifyIconOverflowWindow" => true,
+        _ => false,
+    }
+}
+
 fn fullscreen(bar: HWND, monitor: HMONITOR, screen: RECT) -> bool {
     let window = unsafe { GetForegroundWindow() };
     if window.is_null()
@@ -106,12 +122,6 @@ fn fullscreen(bar: HWND, monitor: HMONITOR, screen: RECT) -> bool {
                 || MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) != monitor
         }
     {
-        return false;
-    }
-    if matches!(
-        class_name(window).as_str(),
-        "WorkerW" | "Progman" | "TopLevelWindowForOverflowXamlIsland" | "NotifyIconOverflowWindow"
-    ) {
         return false;
     }
     let mut bounds = RECT::default();
@@ -136,7 +146,9 @@ fn fullscreen(bar: HWND, monitor: HMONITOR, screen: RECT) -> bool {
         }
         DwmGetWindowAttribute(window, DWMWA_CLOAKED as u32, (&raw mut cloaked).cast(), 4);
     }
-    cloaked == 0 && !above(bar, window)
+    cloaked == 0
+        && !above(bar, window)
+        && !shell_surface(&class_name(window), process_id(window), process_id(bar))
 }
 
 fn light_theme() -> bool {
@@ -214,8 +226,8 @@ fn restore_order(bar: HWND, window: HWND) {
 
 fn watch_order(bar: HWND, until: Arc<AtomicU64>) {
     use_physical_coordinates();
-    let mut explorer = 0;
-    if unsafe { GetWindowThreadProcessId(bar, &mut explorer) } == 0 || explorer == 0 {
+    let explorer = process_id(bar);
+    if explorer == 0 {
         return;
     }
     // The timer covers missed events, other programs changing the order, and expiry on pause.
@@ -339,4 +351,14 @@ impl Watch {
             "covered": covered, "light": light_theme()}),
         )
     }
+}
+
+#[test]
+fn grouped_taskbar_previews_are_not_fullscreen_apps() {
+    let preview = "XamlExplorerHostIslandWindow";
+    assert!(shell_surface(preview, 42, 42));
+    assert!(!shell_surface(preview, 77, 42));
+    assert!(!shell_surface(preview, 0, 0));
+    assert!(!shell_surface("CabinetWClass", 42, 42));
+    assert!(!shell_surface("Chrome_WidgetWin_1", 77, 42));
 }
