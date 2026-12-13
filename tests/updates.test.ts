@@ -4,8 +4,16 @@ import { isNewer } from "../src/updates";
 
 const latest = "https://api.github.com/repos/Liripo/nstats/releases/latest";
 const releases = "https://github.com/Liripo/nstats/releases";
+const manifestUrl = releases + "/latest/download/latest.json";
 const base = releases + "/download/v0.10.0/nstats-0.10.0-";
 const update = { version: "0.10.0", canInstall: true, url: base + "windows-x64-update.zip" };
+const manifest = {
+  id: "com.liripo.nstats", version: update.version,
+  platforms: {
+    "windows-x86_64": { url: update.url, size: 100, sha256: "a".repeat(64) },
+    "macos-aarch64": { url: base + "macos-arm64.tar.gz", size: 200, sha256: "b".repeat(64) },
+  },
+};
 const day = 86_400_000;
 
 async function monitor(options: {
@@ -15,7 +23,9 @@ async function monitor(options: {
   mac?: boolean;
   safe?: boolean;
   simulatedTransfer?: boolean;
-  native?: typeof update | null;
+  native?: typeof update | null | "unreachable";
+  manifest?: StubResponse;
+  systemManifest?: string;
   api?: () => StubResponse;
 } = {}) {
   const calls: string[] = [];
@@ -26,11 +36,15 @@ async function monitor(options: {
     storage: { "monitor-settings": JSON.stringify({ paused: true, updateMode: options.mode }) },
     modules: {
       process: { platform, arch: options.mac ? "aarch64" : "x86_64" },
-      nsh: { appInfo: { development: !!options.development, version: "0.9.0" } },
-      "nstats-native": { "UpdateSafety.canReplace": options.safe ?? true },
+      nsh: { appInfo: { id: manifest.id, development: !!options.development, version: "0.9.0" } },
+      "nstats-native": {
+        "UpdateSafety.canReplace": options.safe ?? true,
+        "UpdateSafety.systemManifest": options.systemManifest ?? null,
+      },
       "nsh/updater": {
         checkForUpdate() {
           calls.push("check");
+          if (options.native === "unreachable") throw new Error("Connection refused");
           return options.native === undefined ? update : options.native;
         },
         downloadUpdate: null,
@@ -38,7 +52,10 @@ async function monitor(options: {
         installAndRestart() { calls.push("restart"); },
       },
     },
-    network: options.api ? { [latest]: options.api } : {},
+    network: {
+      [manifestUrl]: options.manifest ?? { status: 404 },
+      [latest]: options.api ?? { error: "unexpected API request" },
+    },
   });
   if (!options.simulatedTransfer) await app.waitFor(options.locale === "en-US" ? "text:Paused" : "text:已暂停");
   const saved = () => JSON.parse(app.storage()["monitor-settings"]);
@@ -175,6 +192,51 @@ test("manual mode stays offline at startup and an up-to-date native check needs 
   expect(calls).toEqual(["check"]);
 });
 
+test("development builds read the public manifest without relying on the GitHub API", async () => {
+  for (const mac of [false, true]) {
+    const { app, calls, show } = await monitor({ development: true, mode: "auto", mac, manifest: { body: manifest } });
+    await show();
+    await app.waitFor("id:update-installer");
+    expect(app.requests().map(r => r.url)).toEqual([manifestUrl]);
+    expect(calls).toEqual([]);
+    expect(app.count("id:update-download")).toBe(0);
+    await app.press("id:update-installer");
+    expect(app.openedUrls()).toEqual([base + (mac ? "macos-arm64.dmg" : "windows-x64-setup.exe")]);
+  }
+});
+
+test("Windows can read the manifest through system networking when the terminal proxy fails", async () => {
+  const { app, show, calls } = await monitor({
+    development: true, manifest: { error: "connection refused" }, systemManifest: JSON.stringify(manifest),
+  });
+  await show();
+  await app.waitFor("id:update-installer");
+  expect(app.requests().map(r => r.url)).toEqual([manifestUrl]);
+  expect(calls).toEqual([]);
+});
+
+test("a system manifest after a failed native check never becomes an automatic update", async () => {
+  const { app, show, calls } = await monitor({
+    mode: "auto", native: "unreachable", systemManifest: JSON.stringify(manifest),
+  });
+  await show();
+  await app.waitFor("id:update-installer");
+  expect(app.requests()).toEqual([]);
+  expect(app.count("id:update-download")).toBe(0);
+  expect(calls).toEqual(["check"]);
+});
+
+test("a manifest for another app or archive cannot supply an installer", async () => {
+  for (const body of [{ ...manifest, id: "other" }, { ...manifest, platforms: {} },
+    { ...manifest, platforms: { "windows-x86_64": { ...manifest.platforms["windows-x86_64"], url: "https://example.org/file" } } }]) {
+    const { app, show } = await monitor({ safe: false, manifest: { body }, api: () => ({ status: 404 }) });
+    await show();
+    await app.waitFor("text:暂无正式版本");
+    expect(app.requests().map(r => r.url)).toEqual([manifestUrl, latest]);
+    expect(app.count("id:update-installer")).toBe(0);
+  }
+});
+
 test("development builds retry API failures and open only GitHub links for existing packages", async () => {
   let attempt = 0;
   const { app, calls, show } = await monitor({
@@ -198,6 +260,16 @@ test("development builds retry API failures and open only GitHub links for exist
   await app.press("id:update-releases");
   expect(app.openedUrls()).toEqual([base + "windows-x64-setup.exe", releases + "/tag/v0.10.0"]);
   expect(calls).toEqual([]);
+});
+
+test("a rate-limited API fallback shows GitHub's reset time in local time", async () => {
+  const reset = new Date(2026, 11, 13, 9, 34, 19).getTime();
+  const { app, show } = await monitor({
+    development: true, api: () => ({ status: 403, headers: { "X-RateLimit-Reset": String(reset / 1000) } }),
+  });
+  await app.clock!.setSystemTime(reset - 60000);
+  await show();
+  await app.waitFor("text:GitHub 暂时限制了访问，请在 09:34:19 后重试。");
 });
 
 test("a read-only Windows installation only offers the setup program", async () => {
@@ -245,4 +317,5 @@ test("a repository without a stable release is distinct from a network failure",
   online = false;
   await app.press("id:update-retry");
   await app.waitFor("text:检查更新失败");
+  await app.waitFor("text:无法连接 GitHub，请检查网络和代理设置。");
 });

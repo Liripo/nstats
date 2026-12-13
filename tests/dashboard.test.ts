@@ -46,6 +46,47 @@ test("the overview keeps all six cards and five history charts at each layout wi
   }
 });
 
+test("the sidebar can collapse and expand while the dashboard reflows and remembers the choice", async () => {
+  const app = await openPaused(1000);
+  const toggle = "id:toggle-sidebar";
+  const navigationWidth = () => app.layout("id:pick-overview")!.width;
+  const sameCardRow = () => app.layout("id:card-cpu")!.y === app.layout("id:card-gpu")!.y;
+  await app.waitFor("id:card-gpu");
+  const wide = navigationWidth();
+  function checkFooter() {
+    const settings = app.layout("id:pick-settings")!;
+    const button = app.layout(toggle)!;
+    const status = app.layout("id:dashboard-footer >> text:已暂停")!;
+    const center = (element: { y: number; height: number }) => element.y + element.height / 2;
+    expect(button.x >= settings.x + settings.width).toBe(true);
+    expect(Math.abs(center(button) - center(settings)) < 1).toBe(true);
+    expect(Math.abs(center(button) - center(status)) < 1).toBe(true);
+  }
+  expect(sameCardRow()).toBe(false);
+  expect(app.accessibility(toggle)?.expanded).toBe(true);
+  checkFooter();
+
+  await app.press(toggle);
+  expect(navigationWidth() < wide).toBe(true);
+  expect(sameCardRow()).toBe(true);
+  expect(app.accessibility(toggle)?.expanded).toBe(false);
+  checkFooter();
+  expect(JSON.parse(app.storage()["monitor-settings"]).sidebarCollapsed).toBe(true);
+  await app.window("main").pressClose();
+  await app.reopen();
+  await app.waitFor(toggle);
+  expect(app.accessibility(toggle)?.expanded).toBe(false);
+
+  await app.press(toggle);
+  expect(navigationWidth()).toBe(wide);
+  await app.setViewport(540, 748);
+  expect(navigationWidth() < wide).toBe(true);
+  expect(app.count(toggle)).toBe(0);
+  await app.setViewport(1000, 748);
+  expect(navigationWidth()).toBe(wide);
+  expect(app.accessibility(toggle)?.expanded).toBe(true);
+});
+
 test("the overview fits the desktop and scrolls when the cards need more space", async () => {
   for (const platform of ["windows", "macos"] as const) {
     const app = await openPaused(1140, platform);

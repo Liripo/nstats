@@ -82,24 +82,30 @@ sh release/macos.sh x86_64
 
 ## 推送版本标签并发布
 
-推送版本标签会触发 [GitHub Actions 发布工作流](.github/workflows/release.yml)。所有平台构建成功后，工作流会公开发布安装包。
+推送版本标签会触发 [GitHub Actions 发布工作流](.github/workflows/release.yml)。版本校验通过后，Windows 和 macOS 各运行一次检查和测试，同时分别打包 Windows x64、macOS ARM64 和 macOS Intel 版。五项任务全部成功后，工作流才会发布。
 
-1. 将 `nsh.json` 的 `version` 改为目标版本，例如 `0.1.0`。版本号不带 `v`。
+1. 将 `nsh.json` 的 `version` 改为目标版本，例如 `0.2.0`。版本号不带 `v`。
 2. 提交待发布的代码和版本变更。确认该提交包含发布工作流。
 3. 运行 `git remote -v`，确认 `origin` 指向目标 GitHub 仓库。
-4. 为该提交创建标签，再推送标签。以下命令发布 `0.1.0`。
+4. 为该提交创建标签，再推送标签。以下命令发布 `0.2.0`。
 
    ```sh
-   git tag v0.1.0
-   git push origin v0.1.0
+   git tag v0.2.0
+   git push origin v0.2.0
    ```
 
 5. 在 GitHub 的 **Actions** 页面查看 **Desktop release**。工作流通过 [native-shell/setup-nsh](https://github.com/native-shell/setup-nsh) 安装 NSH 0.9.0。
 6. 在 **Releases** 页面核对 Windows 安装程序、两个 macOS 磁盘映像、三个平台更新包、`latest.json` 和 `SHA256SUMS.txt`。启用清单签名后还应有 `latest.json.sig`。
 
-发布预发行版时，将 `version` 设为形如 `0.2.0-rc.1` 的版本号，推送对应的 `v0.2.0-rc.1` 标签。[版本检查脚本](release/version.mjs) 会拒绝与应用版本不符的标签。
+发布预发行版时，将 `version` 设为形如 `0.3.0-rc.1` 的版本号，推送对应的 `v0.3.0-rc.1` 标签。[版本检查脚本](release/version.mjs) 会拒绝与应用版本不符的标签。
 
 如果上传失败，检查发布草稿并重跑工作流。要更新已公开的版本，请使用新的版本号和标签。
+
+### 预热编译缓存
+
+根据 [GitHub Actions 的缓存访问规则](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)，版本标签可以读取默认分支的缓存，无法读取其他标签的缓存。工作流按任务、平台和架构分开缓存 Rust 依赖及编译产物。
+
+当 `main` 上的发布工作流、Cargo 配置、原生扩展依赖清单或锁文件变更时，GitHub 会自动运行测试和打包来预热缓存。也可以在 **Actions → Desktop release → Run workflow** 中选择 `main` 手动预热。预热不会上传安装包或创建 Release。缓存未命中时，推送标签仍可从头构建并发布。
 
 ## 验证应用内更新
 
@@ -111,7 +117,11 @@ sh release/macos.sh x86_64
 2. 将 `nstats.pub` 的 Base64 文本填入 `nsh.json` 的 `updater.publicKey`。将 `nstats.secret` 的内容保存为 GitHub Actions 密钥 `NSTATS_UPDATE_PRIVATE_KEY`，请勿提交私钥。
 3. 先运行 `node --test tests/release.test.mjs`。工作流会检查密钥是否匹配，配置了公钥的客户端只接受该密钥签名的清单。
 
-`nsh run` 仅支持手动检查和浏览器下载。发行版默认启动约 10 秒后检查，距上次检查不足一天时会等到满一天。应用无写入权限、安装目录混有其他文件或缺少更新清单时，会改用 GitHub Releases 查询安装程序。运行 `nsh test tests/updates.test.ts` 可以在模拟环境中验证更新流程。端到端验证需要两次正式发布，先安装已包含更新器的旧版，再用新版测试立即重启和完全退出两条路径。
+发行版默认在启动约 10 秒后检查更新，距上次检查不足一天时会等到满一天。只有 NSH 原生更新器可以自动下载安装。应用无写入权限或安装目录混有其他文件时，NStats 只提供浏览器下载。
+
+`nsh run` 仅支持手动检查和浏览器下载。检查时先读取 [更新清单](https://github.com/Liripo/nstats/releases/latest/download/latest.json)。如果终端代理连接失败，Windows 会用系统网络设置重试。清单不可用时，NStats 再查询 GitHub Releases API。更换仓库时，请同步更新 `nsh.json` 中的下载路径和资源域名下的仓库 ID，以及 [Windows 备用清单地址](ext/nstats-native/src/update_safety.rs)。
+
+运行 `nsh test tests/updates.test.ts` 可以在模拟环境中验证更新流程。端到端验证需要两次正式发布，先安装已包含更新器的旧版，再用新版测试立即重启和完全退出两条路径。
 
 ## 维护中英文界面
 

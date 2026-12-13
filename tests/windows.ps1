@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
     @'
+await app.setViewport(1140, 748);
 await app.waitFor("id:taskbar-quick", { timeout: 15000 });
 await app.waitFor("id:taskbar-cpu");
 await app.waitFor("id:taskbar-memory");
@@ -63,6 +64,28 @@ await app.press("id:quick-memory");
 await app.press("id:open-main-memory");
 await app.waitFor("id:heading-memory");
 if (app.windowIds().includes("tray")) throw new Error("Quick view did not close");
+const sidebar = app.layout("id:pick-overview");
+if (!sidebar || sidebar.width < 120) throw new Error("The reopened main window lost its wide sidebar");
+await app.press("id:pick-processes");
+await app.waitFor("id:process-row-2");
+await app.press("id:toggle-process-pause");
+for (const width of [1140, 540]) {
+  if (width === 540) {
+    await app.hover("id:process-header");
+    await app.waitUntil(() => !app.count("id:process-details"));
+    await app.setViewport(width, 520);
+    await app.waitUntil(() => app.layout("id:pick-overview")?.width <= 60);
+  }
+  await app.hover("id:process-row-2");
+  await app.waitFor("id:process-details");
+  const details = app.layout("id:process-details");
+  const size = app.window("main").state()?.contentBounds.size;
+  if (!details || !size || details.width < 425 || details.clipped ||
+      details.x < 0 || details.y < 0 || details.x + details.width > size.width ||
+      details.y + details.height > size.height) {
+    throw new Error("Process details do not fit the main window: " + JSON.stringify({ size, details }));
+  }
+}
 '@ | nsh test --release --target windows App.tsx
     if ($LASTEXITCODE -ne 0) { throw 'Windows taskbar test failed' }
 

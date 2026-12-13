@@ -1,17 +1,17 @@
 import { t } from "nsh/i18n";
-import { View, computed, signal, windowSize } from "nsh";
+import { View, computed, signal } from "nsh";
 import { Card } from "../components/ui/card";
 import { coreCount, CoreBars, HistoryChart, Ring } from "./Charts";
 import { hardware, type DashboardProps, type Hardware } from "./model";
 import { freeBytes, historyStats, topProcesses, usagePercent, type ProcessMetric } from "./readings";
 import { CpuBreakdown, Legend, Rate, Volumes, frequency, modules, pressureLabel, uptime, type Module } from "./Modules";
-import { Button, Field, Glyph, IconButton, Text, UsageBar, between, bytes, colors, contentWidth, empty, focusRing, heading, panel, percent, row, tabular } from "./ui";
+import { Button, Field, Glyph, IconButton, Text, UsageBar, between, bytes, colors, contentWidth, dashboardFooterHeight, dashboardSize, empty, focusRing, heading, panel, percent, row, tabular } from "./ui";
 
 const tiles = [...hardware, "processes"] as const;
 
 function availableRowHeight(rows: number) {
   // Reserve the header, footer, bottom padding, row gaps and two points for pixel rounding.
-  return Math.floor(windowSize().height) - 80 - 40 - 16 - (rows - 1) * 16 - 2;
+  return Math.floor(dashboardSize().height) - 80 - dashboardFooterHeight - 16 - (rows - 1) * 16 - 2;
 }
 
 function summaryColor(id: Hardware) {
@@ -215,7 +215,7 @@ export function Analytics(props: DashboardProps & { id: Hardware; onProcesses: (
   const read = props.reading;
   const cpu = () => read()?.cpuDetail;
   const gpu = () => read()?.gpu;
-  const tall = () => Math.max(0, windowSize().height - 748);
+  const tall = () => Math.max(0, dashboardSize().height - 748);
   const split = () => contentWidth() >= 640;
   const ranks = id === "cpu" || id === "memory";
   const data = computed(() => historyStats(props.history(), id === "gpu" || id === "memory" ? id : "cpu"));

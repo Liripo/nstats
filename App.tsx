@@ -7,6 +7,7 @@ import { platform } from "process";
 import trayIcon from "./assets/tray.png";
 import { Dashboard, QuickView, type Page } from "./src/Dashboard";
 import { Preferences, settingsSize } from "./src/Preferences";
+import { createLaunchAtLogin } from "./src/launch-at-login";
 import { createUpdates } from "./src/updates";
 import { createMonitor } from "./src/monitor";
 import { createSettings } from "./src/settings";
@@ -101,6 +102,7 @@ function App() {
     return trayText(trayMetric, reading());
   });
   const updates = createUpdates(settings, changeSettings, initialized);
+  const launchAtLogin = createLaunchAtLogin();
   const dashboard: DashboardProps = {
     reading, history, settings, status, updatedAt, platform,
     onSettingsChange: changeSettings,
@@ -114,7 +116,9 @@ function App() {
       existing.focus();
       return;
     }
-    Window.open(() => <AppFont.Provider value={font}><Preferences {...dashboard} updates={updates} /></AppFont.Provider>, {
+    Window.open(() => <AppFont.Provider value={font}>
+      <Preferences {...dashboard} updates={updates} launchAtLogin={launchAtLogin} />
+    </AppFont.Provider>, {
       id: "settings", kind: "normal", title: t("app.settingsWindow"), defaultPosition: "center",
       defaultSize: settingsSize, minSize: { width: 420, height: 380 },
       movable: true, resizable: true,

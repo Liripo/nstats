@@ -5,9 +5,11 @@ import { UpdateSafety } from "nstats-native";
 import { arch, platform } from "process";
 import type { Settings, UpdateMode } from "./model";
 import { releasePackages } from "./release-packages";
+import { localTime } from "./ui";
 
 const repo = "Liripo/nstats";
 const releases = "https://github.com/" + repo + "/releases";
+const manifestUrl = releases + "/latest/download/latest.json";
 const latest = "https://api.github.com/repos/" + repo + "/releases/latest";
 const day = 24 * 60 * 60 * 1000;
 const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -15,7 +17,7 @@ const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 type Release = { version: string; installable: boolean; installer?: string };
 type UpdateMessage = { [K in keyof Translations]: keyof Translations[K] extends never ? K : never }[keyof Translations];
 class UpdateError extends Error {
-  constructor(readonly key: UpdateMessage) { super(key); }
+  constructor(readonly key: UpdateMessage, readonly retryAt?: number) { super(key); }
 }
 type CheckResult = Release | null | "unpublished";
 type Phase = "idle" | "checking" | "current" | "unpublished" | "available" | "downloading" | "ready" | "installing" | "scheduled" | "error";
@@ -40,17 +42,51 @@ function packageForDevice(version: string) {
   return { name: files.installer, installer: base + files.installer, archive: base + files.archive };
 }
 
-// Older releases and development builds have no NSH update manifest.
-// Offer browser downloads only, never install an API response.
+// The public manifest can inform a browser download. Only the native updater
+// can authorize installation, even if the same file is reachable here.
+async function browserManifest(current: string, nativeAttempted: boolean): Promise<Release | null | undefined> {
+  let body: string | undefined;
+  if (!nativeAttempted) {
+    try {
+      const response = await fetch(manifestUrl, {
+        signal: AbortSignal.timeout(8000), credentials: "omit", cache: "no-store",
+      });
+      if (!response.ok) return;
+      body = await response.text();
+    } catch {
+      // A terminal may still point to a proxy that the system no longer uses.
+    }
+  }
+  if (body === undefined && platform === "windows") {
+    body = await UpdateSafety.systemManifest() ?? undefined;
+  }
+  if (!body || body.length > 65536) return;
+  let data;
+  try { data = JSON.parse(body); } catch { return; }
+  const version = data?.version;
+  if (!data?.id || data.id !== appInfo().id || typeof version !== "string" || !stable.test(version)) return;
+  const files = packageForDevice(version);
+  const archive = data.platforms?.[platform + "-" + arch];
+  if (!files || archive?.url !== files.archive || !Number.isSafeInteger(archive.size) || archive.size <= 0 ||
+      !/^[a-f0-9]{64}$/i.test(archive.sha256)) return;
+  if (!isNewer(version, current)) return null;
+  return { version, installable: false, installer: files.installer };
+}
+
 async function browserRelease(current: string): Promise<CheckResult> {
   const response = await fetch(latest, {
     headers: { Accept: "application/vnd.github+json", "User-Agent": "NStats/" + current },
-    signal: AbortSignal.timeout(15000), credentials: "omit", redirect: "error",
-  });
+    signal: AbortSignal.timeout(8000), credentials: "omit", redirect: "error",
+  }).catch(() => { throw new UpdateError("update.offline"); });
   if (response.status === 404) return "unpublished";
-  if (response.status === 403 || response.status === 429) throw new UpdateError("update.rateLimit");
+  if (response.status === 403 || response.status === 429) {
+    const after = Number(response.headers.get("retry-after"));
+    const now = Date.now();
+    const reset = after > 0 ? now + after * 1000 : Number(response.headers.get("x-ratelimit-reset")) * 1000;
+    throw new UpdateError("update.rateLimit", reset > now && reset < now + day ? reset : undefined);
+  }
   if (!response.ok) throw new UpdateError("update.offline");
-  const data = await response.json();
+  const data = await response.json().catch(() => { throw new UpdateError("update.invalid"); });
   const version = typeof data?.tag_name === "string" && data.tag_name.startsWith("v") ? data.tag_name.slice(1) : "";
   if (data?.draft || data?.prerelease || !stable.test(version) || !Array.isArray(data.assets)) {
     throw new UpdateError("update.invalid");
@@ -63,7 +99,8 @@ async function browserRelease(current: string): Promise<CheckResult> {
 }
 
 async function findRelease(current: string, development: boolean): Promise<CheckResult> {
-  if (!development && UpdateSafety.canReplace()) {
+  const native = !development && UpdateSafety.canReplace();
+  if (native) {
     const update = await checkForUpdate({ locale: locale() }).catch(() => undefined);
     if (update === null) return null;
     if (update) {
@@ -73,7 +110,8 @@ async function findRelease(current: string, development: boolean): Promise<Check
       if (files && files.archive === url) return { version, installable: canInstall, installer: files.installer };
     }
   }
-  return browserRelease(current);
+  const manifest = await browserManifest(current, native).catch(() => undefined);
+  return manifest === undefined ? browserRelease(current) : manifest;
 }
 
 export type Updates = ReturnType<typeof createUpdates>;
@@ -89,6 +127,7 @@ export function createUpdates(
   const release = signal<Release | null>(null);
   const progress = signal<UpdateProgress>({ received: 0 });
   const message = signal<UpdateMessage | "">("");
+  const retryAt = signal<number>();
   const mode = computed(() => settings().updateMode);
   let transfer: AbortController | undefined;
   let disposed = false;
@@ -125,6 +164,7 @@ export function createUpdates(
       if (found) void download("auto");
     } catch (error) {
       if (disposed) return;
+      retryAt.set(error instanceof UpdateError ? error.retryAt : undefined);
       message.set(error instanceof UpdateError ? error.key : "update.checkError");
       phase.set("error");
     } finally {
@@ -213,7 +253,12 @@ export function createUpdates(
 
   return {
     current, visible, phase, mode, release, progress, notice, canRetry, show, check, download, install, dismiss, browse,
-    message: () => { const key = message(); return key ? t(key) : ""; },
+    message: () => {
+      const key = message();
+      const time = retryAt();
+      if (key === "update.rateLimit" && time) return t("update.rateLimitAt", { time: localTime(new Date(time)) });
+      return key ? t(key) : "";
+    },
     cancel: () => transfer?.abort(),
     setMode(value: UpdateMode) {
       if (mode() === value) return;

@@ -15,8 +15,9 @@ import { Action, Choice } from "./PreferenceControls";
 import { TaskbarReadings, lightTaskbar } from "./TaskbarWidget";
 import { UpdateDialog } from "./UpdateDialog";
 import type { Updates } from "./updates";
+import type { LaunchAtLogin } from "./launch-at-login";
 
-export const settingsSize = { width: 488, height: 506 };
+export const settingsSize = { width: 488, height: 548 };
 const intervalChoices = [1, 2, 5, 10] as const;
 const trayRows = [
   [["cpu", "metric.cpu"], ["gpu", "metric.gpu"], ["memory", "metric.memory"], ["disk", "metric.disk"]],
@@ -262,7 +263,12 @@ function TaskbarOptions(props: DashboardProps) {
   );
 }
 
-export function Preferences(props: DashboardProps & { updates: Updates }) {
+export function Preferences(props: DashboardProps & { updates: Updates; launchAtLogin: LaunchAtLogin }) {
+  const login = props.launchAtLogin;
+  void login.refresh();
+  currentWindow().on("focusChange", ({ focused }) => {
+    if (focused) void login.refresh();
+  });
   return (
     <View style={{ flex: 1, backgroundColor: colors().page }}>
       <Scroll testID="settings-panel" style={{ flex: 1 }} contentStyle={{ paddingHorizontal: 20, paddingVertical: 12, gap: 12 }}>
@@ -306,6 +312,22 @@ export function Preferences(props: DashboardProps & { updates: Updates }) {
             <Choice id="app-font" name={t("settings.font")} width={192} items={fontChoices(props.platform)}
               value={props.settings().fontFamily} change={fontFamily => props.onSettingsChange({ fontFamily })} />
           </View>
+          <View style={{ height: 1, marginLeft: 27, backgroundColor: colors().border }} />
+          <View style={{ ...between, height: 26 }}>
+            <SettingLabel title={t("settings.launchAtLogin")} icon="power" />
+            <View style={{ ...row, gap: 10 }}>
+              {!login.available() && <Text style={caption()}>{t("settings.releaseOnly")}</Text>}
+              <Switch testID="launch-at-login" accessibilityLabel={t("settings.launchAtLogin")}
+                disabled={!login.available() || login.busy()} checked={login.enabled()}
+                trackStyle={{ backgroundColor: login.enabled() ? colors().text : colors().subtle }}
+                thumbStyle={{ backgroundColor: colors().panel }} onCheckedChange={login.change} />
+            </View>
+          </View>
+          {login.issue() && (
+            <Text style={{ ...caption(), marginLeft: 27 }}>
+              {login.issue() === "approval" ? t("settings.loginApproval") : t("settings.loginFailed")}
+            </Text>
+          )}
         </Section>
         <SamplingPreferences {...props} />
         {props.platform === "macos" && (

@@ -3,6 +3,15 @@ name: Desktop release
 on:
   push:
     tags: ['v[0-9]*']
+    # Tags can restore main's caches, but not those of a previous tag.
+    branches: [main]
+    paths:
+      - .github/workflows/release.yml
+      - .cargo/config.toml
+      - ext/nstats-native/Cargo.toml
+      - ext/nstats-native/Cargo.lock
+      - nsh.lock
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,7 +22,7 @@ concurrency:
 
 jobs:
   prepare:
-    if: ${{ !github.event.deleted }}
+    if: ${{ !github.event.deleted && (github.event_name == 'push' || github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.validate.outputs.version }}
@@ -28,27 +37,40 @@ jobs:
           node-version: 24
       - run: node --test tests/release.test.mjs
       - id: validate
+        if: github.ref_type == 'tag'
         run: node release/version.mjs
 
-  build:
+  desktop:
     needs: prepare
-    name: Package ${{ matrix.platform }}
+    name: ${{ matrix.task }} ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    env:
+      NSH_VERSION: '0.9.0'
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: windows-x64
+          - task: Test
+            platform: windows-x64
+            runner: windows-latest
+          - task: Test
+            platform: macos-arm64
+            runner: macos-15
+          - task: Package
+            platform: windows-x64
             runner: windows-latest
             installer: '-setup.exe'
             archive: '-update.zip'
-          - platform: macos-arm64
+          - task: Package
+            platform: macos-arm64
             runner: macos-15
             arch: arm64
             installer: .dmg
             archive: .tar.gz
-          - platform: macos-x64
+          - task: Package
+            platform: macos-x64
             runner: macos-15
             arch: x86_64
             installer: .dmg
@@ -63,16 +85,32 @@ jobs:
           node-version: 24
       - uses: native-shell/setup-nsh@v1
         with:
-          version: '0.9.0'
-      - run: nsh --version
+          version: ${{ env.NSH_VERSION }}
+      - name: Install Intel macOS target
+        if: matrix.arch == 'x86_64'
+        run: rustup target add x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: nsh-${{ env.NSH_VERSION }}-${{ matrix.task }}-${{ matrix.platform }}-${{ hashFiles('nsh.lock') }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: ext/nstats-native
+          cache-bin: false
+          # NSH generates a second workspace in .nsh/rust. Cleaning the shared
+          # target against the extension alone would discard its runner crates.
+          cache-targets: false
+          cache-all-crates: true
+          cache-directories: |
+            target/**/build
+            target/**/deps
+            target/**/.fingerprint
       - name: Check project
+        if: matrix.task == 'Test'
         run: nsh check
       - name: Run tests
+        if: matrix.task == 'Test'
         run: nsh test
-      - name: Build application
-        run: nsh build --release
       - name: Create Windows installer and update archive
-        if: runner.os == 'Windows'
+        if: matrix.task == 'Package' && runner.os == 'Windows'
         shell: pwsh
         run: |
           if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
@@ -80,13 +118,11 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
           }
           ./release/windows.ps1
-      - name: Install Intel macOS target
-        if: matrix.arch == 'x86_64'
-        run: rustup target add x86_64-apple-darwin
       - name: Create macOS disk image and update archive
-        if: runner.os == 'macOS'
+        if: matrix.task == 'Package' && runner.os == 'macOS'
         run: sh release/macos.sh "${{ matrix.arch }}"
       - uses: actions/upload-artifact@v7
+        if: matrix.task == 'Package' && github.ref_type == 'tag'
         with:
           name: nstats-${{ matrix.platform }}
           path: |
@@ -96,7 +132,8 @@ jobs:
           retention-days: 14
 
   publish:
-    needs: [prepare, build]
+    needs: [prepare, desktop]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       actions: read

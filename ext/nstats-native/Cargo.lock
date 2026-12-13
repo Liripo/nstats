@@ -810,12 +810,13 @@ dependencies = [
 
 [[package]]
 name = "nstats-native"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nsh-core",
  "serde",
  "serde_json",
  "tokio",
+ "windows",
  "windows-sys 0.61.2",
  "wmi",
 ]

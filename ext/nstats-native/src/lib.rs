@@ -20,6 +20,18 @@ pub struct UpdateSafety;
 
 #[module]
 impl UpdateSafety {
+    /// Read only the public version manifest with the Windows system proxy.
+    pub async fn system_manifest() -> Option<String> {
+        #[cfg(windows)]
+        {
+            update_safety::system_manifest().await
+        }
+        #[cfg(not(windows))]
+        {
+            None
+        }
+    }
+
     /// Only let NSH replace a Windows folder dedicated to NStats.
     pub fn can_replace() -> bool {
         #[cfg(windows)]

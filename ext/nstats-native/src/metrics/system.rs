@@ -306,6 +306,7 @@ pub fn network() -> Option<Value> {
 #[serde(rename_all = "camelCase")]
 pub struct ProcessReading {
     pid: u32,
+    parent_pid: u32,
     name: String,
     memory: usize,
     threads: u32,
@@ -389,6 +390,8 @@ impl Processes {
                 }
                 let mut row = ProcessReading {
                     pid,
+                    // windows-sys names InheritedFromUniqueProcessId (after UniqueProcessId) Reserved2.
+                    parent_pid: p.Reserved2 as usize as u32,
                     name,
                     memory: p.WorkingSetSize,
                     threads: p.NumberOfThreads,

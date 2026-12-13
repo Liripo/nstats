@@ -1,6 +1,6 @@
 import { Canvas, type CanvasRenderingContext2D } from "nsh";
 
-export type GlyphName = "language" | "appearance" | "font" | "taskbar" | "pulse" | "cpu" | "ram" | "disk" | "net" | "gpu" | "clock" | "settings" | "play" | "pause" | "expand" | "combo" | "right" | "up" | "down" | "refresh" | "download";
+export type GlyphName = "language" | "appearance" | "font" | "power" | "taskbar" | "pulse" | "cpu" | "ram" | "disk" | "net" | "gpu" | "clock" | "settings" | "play" | "pause" | "expand" | "combo" | "right" | "up" | "down" | "refresh" | "download" | "search" | "close" | "expand-sidebar" | "collapse-sidebar";
 
 function drawGlyph(ctx: CanvasRenderingContext2D, name: GlyphName) {
   ctx.beginPath();
@@ -29,6 +29,11 @@ function drawGlyph(ctx: CanvasRenderingContext2D, name: GlyphName) {
       ctx.lineTo(8, 13.5);
       ctx.moveTo(5.5, 13.5);
       ctx.lineTo(10.5, 13.5);
+      break;
+    case "power":
+      ctx.arc(8, 8.5, 5.75, -Math.PI / 3, Math.PI * 4 / 3);
+      ctx.moveTo(8, 1.5);
+      ctx.lineTo(8, 8);
       break;
     case "taskbar":
       ctx.roundRect(1, 2.5, 14, 11, 2);
@@ -67,6 +72,28 @@ function drawGlyph(ctx: CanvasRenderingContext2D, name: GlyphName) {
       ctx.lineTo(10, 8);
       ctx.lineTo(6, 12);
       break;
+    case "search":
+      ctx.arc(7, 7, 4.25, 0, Math.PI * 2);
+      ctx.moveTo(10, 10);
+      ctx.lineTo(14, 14);
+      break;
+    case "close":
+      ctx.moveTo(4.5, 4.5);
+      ctx.lineTo(11.5, 11.5);
+      ctx.moveTo(11.5, 4.5);
+      ctx.lineTo(4.5, 11.5);
+      break;
+    case "expand-sidebar":
+    case "collapse-sidebar": {
+      ctx.roundRect(1.5, 3, 13, 10, 2);
+      ctx.moveTo(5.5, 3);
+      ctx.lineTo(5.5, 13);
+      const expand = name === "expand-sidebar";
+      ctx.moveTo(expand ? 8.5 : 11.5, 5.75);
+      ctx.lineTo(expand ? 11 : 9, 8);
+      ctx.lineTo(expand ? 8.5 : 11.5, 10.25);
+      break;
+    }
     case "up":
     case "down": {
       const end = name === "up" ? 2 : 14;

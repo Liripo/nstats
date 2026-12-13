@@ -1,6 +1,7 @@
 import { t } from "nsh/i18n";
-import { Scroll, View, colorScheme, effect, signal, type Signal } from "nsh";
+import { Scroll, View, colorScheme, effect, signal, windowSize, type Signal, type Size } from "nsh";
 import { Tooltip } from "nsh/base";
+import { currentWindow } from "nsh/desktop";
 import { Card } from "../components/ui/card";
 import { Logo } from "./Logo";
 import { Action } from "./PreferenceControls";
@@ -9,7 +10,10 @@ import type { ProcessMetric } from "./readings";
 import { Analytics, Overview } from "./Insights";
 import { Processes } from "./Processes";
 import { ModuleContent, metric, moduleKeys, modules, type Module } from "./Modules";
-import { Button, Glyph, IconButton, PageTitle, Text, between, colors, focusRing, gutter, heading, localTime, panel, row, sidebarWidth, tabular } from "./ui";
+import {
+  Button, DashboardLayout, Glyph, IconButton, PageTitle, Text, between, colors, dashboardFooterHeight, dashboardSize, expandedSidebarMinWidth,
+  focusRing, gutter, heading, localTime, panel, row, sidebarWidth, tabular,
+} from "./ui";
 import { hardware, type DashboardProps } from "./model";
 
 export type Page = "overview" | "processes" | Module;
@@ -33,7 +37,8 @@ function SidebarItem(props: Navigation & { id: Page | "settings"; value?: string
       tooltip={compact() ? <Tooltip style={{ backgroundColor: colors().text, padding: 6, borderRadius: 3 }}>
         <Text style={{ color: colors().panel, fontSize: 12 }}>{t(label)}{props.value ? "  " + props.value : ""}</Text>
       </Tooltip> : undefined}
-      style={{ ...row, paddingHorizontal: 9, height: compact() ? 36 : 40, gap: 9, borderRadius: 10,
+      style={{ ...row, paddingHorizontal: compact() ? 0 : 9, height: props.id === "settings" ? 32 : compact() ? 36 : 40,
+        gap: 9, borderRadius: 10,
         backgroundColor: selected() ? colors().inset : "transparent",
         justifyContent: compact() ? "center" : "flex-start", cursor: "pointer" }}
       hoverStyle={{ backgroundColor: colors().inset }}
@@ -49,20 +54,22 @@ function SidebarItem(props: Navigation & { id: Page | "settings"; value?: string
 }
 
 function Sidebar(props: Navigation & Pick<DashboardProps, "reading" | "status">) {
+  const compact = () => sidebarWidth() < 100;
   return (
-    <View style={{ width: sidebarWidth(), borderRightWidth: 1, borderRightColor: colors().border, backgroundColor: colors().page }}>
-      <View style={{ ...row, height: 80, gap: 10, paddingHorizontal: sidebarWidth() < 100 ? 13 : 20 }}>
+    <View style={{ width: sidebarWidth(), flexShrink: 0, borderRightWidth: 1, borderRightColor: colors().border, backgroundColor: colors().page }}>
+      <View style={{ ...row, height: 80, gap: 10, paddingHorizontal: compact() ? 13 : 20 }}>
         <Logo live={props.status() === "live"} />
-        {sidebarWidth() >= 100 && <Text face="title" style={{ color: colors().text, fontSize: 20, fontWeight: "600", letterSpacing: -0.4 }}>NStats</Text>}
+        {!compact() && <Text face="title" style={{ color: colors().text, fontSize: 20, fontWeight: "600",
+          letterSpacing: -0.4, numberOfLines: 1 }}>NStats</Text>}
       </View>
-      <View style={{ gap: 2, paddingHorizontal: sidebarWidth() < 100 ? 8 : 12, paddingTop: 4 }}>
+      <View style={{ gap: 2, paddingHorizontal: compact() ? 8 : 12, paddingTop: 4 }}>
         <SidebarItem {...props} id="overview" />
         <SidebarItem {...props} id="processes" />
       </View>
-      <Scroll style={{ flex: 1, minHeight: 0 }} contentStyle={{ gap: 2, paddingHorizontal: sidebarWidth() < 100 ? 8 : 12, paddingTop: 2, paddingBottom: 4 }}>
+      <Scroll style={{ flex: 1, minHeight: 0 }} contentStyle={{ gap: 2, paddingHorizontal: compact() ? 8 : 12, paddingTop: 2, paddingBottom: 4 }}>
         {([hardware, extras] as const).map((ids, index) => (
           <>
-            {sidebarWidth() >= 100
+            {!compact()
               ? <Text style={{ color: colors().subtle, fontSize: 12, paddingLeft: 9, marginTop: 24, marginBottom: 6 }}>
                   {index === 0 ? t("nav.hardware") : t("nav.other")}
                 </Text>
@@ -71,9 +78,22 @@ function Sidebar(props: Navigation & Pick<DashboardProps, "reading" | "status">)
           </>
         ))}
       </Scroll>
-      <View style={{ paddingVertical: 8, paddingHorizontal: sidebarWidth() < 100 ? 8 : 12, borderTopWidth: 1, borderTopColor: colors().border }}>
+    </View>
+  );
+}
+
+function SidebarFooter(props: Navigation & { onToggle: () => void }) {
+  const compact = () => sidebarWidth() < 100;
+  const canToggle = () => dashboardSize().width >= expandedSidebarMinWidth;
+  return (
+    <View style={{ ...row, width: sidebarWidth(), flexShrink: 0, alignSelf: "stretch", gap: 2,
+      paddingHorizontal: !compact() ? 12 : canToggle() ? 2 : 8, borderRightWidth: 1, borderRightColor: colors().border }}>
+      <View style={{ flex: 1, minWidth: 0 }}>
         <SidebarItem {...props} id="settings" />
       </View>
+      {canToggle() && <IconButton id="toggle-sidebar" icon={compact() ? "expand-sidebar" : "collapse-sidebar"}
+        width={compact() ? 24 : 32} label={t(compact() ? "nav.expandSidebar" : "nav.collapseSidebar")}
+        expanded={!compact()} onPress={props.onToggle} />}
     </View>
   );
 }
@@ -147,12 +167,21 @@ function PageHeader(props: DashboardProps & Pick<Navigation, "current"> & Update
 }
 
 export function Dashboard(props: DashboardProps & UpdateNotice & { page: Signal<Page>; onSettings: () => void }) {
+  const main = currentWindow();
+  const measuredSize = signal<Size>();
+  // After reopening, NSH can report the taskbar overlay's size through windowSize().
+  const viewport = () => measuredSize() ?? main.state()?.contentBounds.size ?? windowSize();
   const page = props.page;
   const processSort = signal<ProcessMetric>("cpu");
   function openProcesses(by: ProcessMetric = "cpu") {
     processSort.set(by);
     page.set("processes");
   }
+  const navigation: Navigation = {
+    current: page,
+    select: id => id === "processes" ? openProcesses() : page.set(id),
+    onSettings: props.onSettings,
+  };
   effect(() => props.onProcessDemand?.(processDemand(page())));
   const period = () => {
     const id = page();
@@ -164,34 +193,44 @@ export function Dashboard(props: DashboardProps & UpdateNotice & { page: Signal<
     return t("status.interval", { count: secondsFor(settings, id) });
   };
   return (
-    <View style={{ flex: 1, flexDirection: "row", backgroundColor: colors().page }}>
-      <Sidebar current={page} select={id => id === "processes" ? openProcesses() : page.set(id)}
-        reading={props.reading} status={props.status} onSettings={props.onSettings} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <PageHeader {...props} current={page} />
-        {page() === "processes" && (
-          <View style={{ flex: 1, minHeight: 0, paddingHorizontal: gutter(), paddingBottom: 16 }}>
-            <Processes reading={props.reading} paused={props.settings().paused} initialSort={processSort()} />
+    <View style={{ flex: 1, backgroundColor: colors().page }}
+      onLayout={({ bounds }) => {
+        if (bounds.size.width > 0 && bounds.size.height > 0) measuredSize.set(bounds.size);
+      }}>
+      <DashboardLayout.Provider value={{ viewport, sidebarCollapsed: () => props.settings().sidebarCollapsed }}>
+        <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
+          <Sidebar {...navigation} reading={props.reading} status={props.status} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <PageHeader {...props} current={page} />
+            {page() === "processes" && (
+              <View style={{ flex: 1, minHeight: 0, paddingHorizontal: gutter(), paddingBottom: 16 }}>
+                <Processes reading={props.reading} paused={props.settings().paused} initialSort={processSort()} />
+              </View>
+            )}
+            {(["overview", ...moduleKeys] as const).map(id => page() === id && (
+              <Scroll style={{ flex: 1, minHeight: 0 }} contentStyle={{ paddingHorizontal: gutter(), paddingBottom: 16 }}>
+                {id === "overview" ? <Overview {...props} select={page.set} processes={openProcesses} />
+                  : id === "combined" ? <Card style={panel()}><ModuleContent {...props} module={id} /></Card>
+                  : <Analytics {...props} id={id} onProcesses={openProcesses} />}
+              </Scroll>
+            ))}
           </View>
-        )}
-        {(["overview", ...moduleKeys] as const).map(id => page() === id && (
-          <Scroll style={{ flex: 1, minHeight: 0 }} contentStyle={{ paddingHorizontal: gutter(), paddingBottom: 16 }}>
-            {id === "overview" ? <Overview {...props} select={page.set} processes={openProcesses} />
-              : id === "combined" ? <Card style={panel()}><ModuleContent {...props} module={id} /></Card>
-              : <Analytics {...props} id={id} onProcesses={openProcesses} />}
-          </Scroll>
-        ))}
-        <View style={{ ...between, paddingHorizontal: gutter(), height: 40, borderTopWidth: 1, borderTopColor: colors().border, backgroundColor: colors().page }}>
-          <View style={{ ...row, gap: 7 }}>
-            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: statusLook[props.status()].tint }} />
-            <Text style={{ color: colors().secondary, fontSize: 12 }}>{t(statusLook[props.status()].label)}</Text>
-            <Text style={{ color: colors().muted, fontSize: 12 }}>{period()}</Text>
-          </View>
-          <Text style={{ ...tabular, color: colors().muted, fontSize: 12 }}>
-            {props.updatedAt() === null ? t("status.waiting") : t("status.updated", { time: localTime(new Date(props.updatedAt()!)) })}
-          </Text>
         </View>
-      </View>
+        <View testID="dashboard-footer" style={{ ...row, height: dashboardFooterHeight, flexShrink: 0,
+          borderTopWidth: 1, borderTopColor: colors().border }}>
+          <SidebarFooter {...navigation} onToggle={() => props.onSettingsChange({ sidebarCollapsed: !props.settings().sidebarCollapsed })} />
+          <View style={{ ...between, flex: 1, minWidth: 0, paddingHorizontal: gutter() }}>
+            <View style={{ ...row, gap: 7 }}>
+              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: statusLook[props.status()].tint }} />
+              <Text style={{ color: colors().secondary, fontSize: 12 }}>{t(statusLook[props.status()].label)}</Text>
+              <Text style={{ color: colors().muted, fontSize: 12 }}>{period()}</Text>
+            </View>
+            <Text style={{ ...tabular, color: colors().muted, fontSize: 12 }}>
+              {props.updatedAt() === null ? t("status.waiting") : t("status.updated", { time: localTime(new Date(props.updatedAt()!)) })}
+            </Text>
+          </View>
+        </View>
+      </DashboardLayout.Provider>
     </View>
   );
 }

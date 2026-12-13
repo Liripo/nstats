@@ -28,6 +28,8 @@ fn native_snapshots_keep_demand_and_cpu_baselines() {
             .clone()
     };
     let first_row = own(&ranks);
+    let parent = first_row["parentPid"].as_u64().unwrap();
+    assert!(parent > 0 && parent != std::process::id() as u64);
     assert!(first_row.get("cpu").is_none());
     assert!(first_row["startTicks"].as_str().unwrap().len() > 16);
     assert!(first_row["cpuSeconds"].is_number());

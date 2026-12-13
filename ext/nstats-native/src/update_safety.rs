@@ -5,6 +5,42 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
 };
 
+// A stale terminal proxy can break NSH networking. This fixed, read-only
+// fallback cannot download or install an update on the caller's behalf.
+pub async fn system_manifest() -> Option<String> {
+    use std::time::Duration;
+    use windows::Foundation::Uri;
+    use windows::Web::Http::Filters::{
+        HttpBaseProtocolFilter, HttpCacheReadBehavior, HttpCacheWriteBehavior,
+        HttpCookieUsageBehavior,
+    };
+    use windows::Web::Http::HttpClient;
+
+    const URL: &str = "https://github.com/Liripo/nstats/releases/latest/download/latest.json";
+    let filter = HttpBaseProtocolFilter::new().ok()?;
+    filter.SetAllowUI(false).ok()?;
+    filter
+        .SetCookieUsageBehavior(HttpCookieUsageBehavior::NoCookies)
+        .ok()?;
+    let cache = filter.CacheControl().ok()?;
+    cache.SetReadBehavior(HttpCacheReadBehavior::NoCache).ok()?;
+    cache
+        .SetWriteBehavior(HttpCacheWriteBehavior::NoCache)
+        .ok()?;
+    let client = HttpClient::Create(&filter).ok()?;
+    let request = client
+        .GetStringAsync(&Uri::CreateUri(&URL.into()).ok()?)
+        .ok()?;
+    match tokio::time::timeout(Duration::from_secs(10), request.clone()).await {
+        Ok(Ok(body)) if body.len() <= 65536 => Some(body.to_string_lossy()),
+        Err(_) => {
+            let _ = request.Cancel();
+            None
+        }
+        _ => None,
+    }
+}
+
 // NSH swaps everything beside the executable. Reject unrelated files and
 // never descend into junctions.
 pub fn can_replace() -> io::Result<bool> {

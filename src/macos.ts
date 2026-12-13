@@ -55,17 +55,17 @@ function cpuSeconds(time: string) {
 function parseProcesses(sample: string, hasCpu: boolean): ProcessReading[] {
   const sampledAt = Date.now();
   const processes: ProcessReading[] = [];
-  const processRow = /^\s*(\d+)\s+([\d.,]+%?|-|N\/A)\s+(\S+)\s+(\S+)\s+(\d+\s+hrs|\S+)\s+(.+?)\s*$/;
+  const processRow = /^\s*(\d+)\s+(\d+|-)\s+([\d.,]+%?|-|N\/A)\s+(\S+)\s+(\S+)\s+(\d+\s+hrs|\S+)\s+(.+?)\s*$/;
   for (const line of sample.split("\n")) {
     const row = processRow.exec(line);
     if (!row) continue;
-    const cpu = row[2].endsWith("%") ? row[2].slice(0, -1) : row[2];
+    const [, pid, parent, cpu, memory, threads, time, name] = row;
     processes.push({
-      pid: Number(row[1]), name: row[6], sampledAt,
-      cpu: hasCpu ? number(cpu) : undefined,
-      memory: bytes(row[3]),
-      threads: number(row[4].match(/^\d+/)?.[0]),
-      cpuSeconds: cpuSeconds(row[5]),
+      pid: Number(pid), parentPid: number(parent), name, sampledAt,
+      cpu: hasCpu ? number(cpu.endsWith("%") ? cpu.slice(0, -1) : cpu) : undefined,
+      memory: bytes(memory),
+      threads: number(threads.match(/^\d+/)?.[0]),
+      cpuSeconds: cpuSeconds(time),
     });
   }
   return processes;
@@ -329,7 +329,7 @@ export async function sampleMac(due: ReadonlySet<Sampler>): Promise<Reading> {
   refreshProfile(due);
 
   // One unrestricted sample covers both rankings. Hide the process table when only totals are needed.
-  const columns = "pid,cpu,mem,threads,time,command";
+  const columns = "pid,ppid,cpu,mem,threads,time,command";
   const [top, totals, df, net, route, storage, gpu] = await Promise.all([
     cpu || rank ? output(command.top, ["-l", "2", "-s", "1",
       ...(rank ? ["-stats", columns] : ["-n", "0"])], 4000)

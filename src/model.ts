@@ -13,6 +13,7 @@ export interface NetworkReading {
 
 export interface ProcessReading {
   pid: number;
+  parentPid?: number;
   name: string;
   cpu?: number;
   memory?: number;
@@ -104,6 +105,7 @@ export interface Settings {
   taskbarColors: Partial<Record<TaskbarMetric, string>>;
   taskbarPreviewBackground?: string;
   fontFamily: string;
+  sidebarCollapsed: boolean;
   appearance: "system" | "light" | "dark";
   language: "system" | "zh" | "en";
   updateMode: UpdateMode;

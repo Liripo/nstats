@@ -23,6 +23,8 @@ NStats follows your system language by default. Open [Settings → Language](doc
 
 Click the taskbar readings on Windows or the menu bar icon on macOS to open Quick View. Select a metric and click **Open NStats** to see its full history.
 
+The first time you open a release build, NStats enables **Launch at login** by default. You can turn it off in **Settings**. If you disable NStats in your system settings, it stays off.
+
 ## Development
 
 Install NSH 0.9.0 and stable Rust. On Windows, install MSVC and the Windows SDK. On macOS, install the Xcode Command Line Tools. Run `nsh run` from the project root.

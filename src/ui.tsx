@@ -56,14 +56,20 @@ export function PageTitle(props: { title: string; id?: string }) {
   );
 }
 
+export const DashboardLayout = context({ viewport: windowSize, sidebarCollapsed: (): boolean => false });
+export const dashboardSize = () => DashboardLayout().viewport();
+export const expandedSidebarMinWidth = 800;
+export const dashboardFooterHeight = 40;
+
 export function sidebarWidth() {
-  const width = windowSize().width;
-  return width >= 1080 ? 192 : width >= 800 ? 168 : 56;
+  const width = dashboardSize().width;
+  if (width < expandedSidebarMinWidth || DashboardLayout().sidebarCollapsed()) return 56;
+  return width >= 1080 ? 192 : 168;
 }
 
-export const gutter = () => windowSize().width >= 800 ? 20 : 16;
+export const gutter = () => dashboardSize().width >= 800 ? 20 : 16;
 export function contentWidth() {
-  return windowSize().width - sidebarWidth() - 2 * gutter();
+  return dashboardSize().width - sidebarWidth() - 2 * gutter();
 }
 
 export const row: ViewStyle = { flexDirection: "row", alignItems: "center" };
@@ -79,19 +85,23 @@ export function IconButton(props: {
   label: string;
   tooltipAlign?: Align;
   selected?: boolean;
+  expanded?: boolean;
   onPress: () => void;
   id?: string;
+  width?: number;
 }) {
   return (
     <View
       testID={props.id}
       role="button"
       accessibilityLabel={props.label}
+      accessibilityState={props.expanded === undefined ? undefined : { expanded: props.expanded }}
       tooltip={<Tooltip align={props.tooltipAlign} style={{ backgroundColor: colors().text, padding: 6, borderRadius: 8 }}>
         <Text style={{ fontSize: 12, color: colors().panel }}>{props.label}</Text>
       </Tooltip>}
       onPress={props.onPress}
-      style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center", borderRadius: 16, cursor: "pointer" }}
+      style={{ width: props.width ?? 32, height: 32, alignItems: "center", justifyContent: "center",
+        borderRadius: 16, cursor: "pointer" }}
       hoverStyle={{ backgroundColor: colors().inset }} focusVisibleStyle={focusRing()}
     >
       <Glyph name={props.icon} size={18} tint={props.selected ? colors().text : colors().secondary} />

@@ -2,8 +2,8 @@
   "name": "NStats",
   "nsh": "=0.9.0",
   "id": "com.liripo.nstats",
-  "version": "0.1.0",
-  "build": 1,
+  "version": "0.2.0",
+  "build": 2,
   "entry": "App.tsx",
   "dependencies": {
     "nstats-native": { "path": "ext/nstats-native" }
@@ -24,6 +24,8 @@
     "application": true,
     "network": {
       "http": [
+        { "host": "github.com", "scheme": "https", "port": 443, "methods": ["GET"], "paths": ["/Liripo/nstats/releases/latest/download/latest.json"], "pathPrefixes": ["/Liripo/nstats/releases/download/"] },
+        { "host": "release-assets.githubusercontent.com", "scheme": "https", "port": 443, "methods": ["GET"], "pathPrefixes": ["/github-production-release-asset/1493548325/"] },
         { "host": "api.github.com", "scheme": "https", "port": 443, "methods": ["GET"], "paths": ["/repos/Liripo/nstats/releases/latest"] }
       ]
     },
