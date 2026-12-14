@@ -105,6 +105,7 @@ export interface Settings {
   taskbarColors: Partial<Record<TaskbarMetric, string>>;
   taskbarPreviewBackground?: string;
   fontFamily: string;
+  showMainAtLogin: boolean;
   sidebarCollapsed: boolean;
   appearance: "system" | "light" | "dark";
   language: "system" | "zh" | "en";

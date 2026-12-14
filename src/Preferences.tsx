@@ -323,6 +323,16 @@ export function Preferences(props: DashboardProps & { updates: Updates; launchAt
                 thumbStyle={{ backgroundColor: colors().panel }} onCheckedChange={login.change} />
             </View>
           </View>
+          {login.enabled() && (
+            <View style={{ ...between, marginLeft: 27, height: 26 }}>
+              <Text style={{ color: colors().secondary, fontSize: 14 }}>{t("settings.showMainAtLogin")}</Text>
+              <Switch testID="show-main-at-login" accessibilityLabel={t("settings.showMainAtLogin")}
+                disabled={login.busy()} checked={props.settings().showMainAtLogin}
+                trackStyle={{ backgroundColor: props.settings().showMainAtLogin ? colors().text : colors().subtle }}
+                thumbStyle={{ backgroundColor: colors().panel }}
+                onCheckedChange={showMainAtLogin => props.onSettingsChange({ showMainAtLogin })} />
+            </View>
+          )}
           {login.issue() && (
             <Text style={{ ...caption(), marginLeft: 27 }}>
               {login.issue() === "approval" ? t("settings.loginApproval") : t("settings.loginFailed")}

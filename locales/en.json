@@ -156,6 +156,7 @@
   "settings.dark": "Dark",
   "settings.font": "App font",
   "settings.launchAtLogin": "Launch at login",
+  "settings.showMainAtLogin": "Open main window at login",
   "settings.releaseOnly": "Release builds only",
   "settings.loginApproval": "Allow NStats to launch at login in your system settings.",
   "settings.loginFailed": "Could not update launch at login. Try again.",

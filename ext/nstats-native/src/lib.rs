@@ -1,5 +1,6 @@
 use nsh_core::prelude::*;
 
+mod login;
 #[cfg(windows)]
 mod metrics;
 #[cfg(windows)]
@@ -9,6 +10,9 @@ mod windows;
 
 #[native_module("nstats-native")]
 fn native(registry: &mut Registry) {
+    #[cfg(target_os = "macos")]
+    login::observe_launch();
+    registry.module::<login::Startup>();
     registry.module::<ProcessInfo>();
     registry.module::<UpdateSafety>();
     registry.module::<WindowsMetrics>();

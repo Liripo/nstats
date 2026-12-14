@@ -21,6 +21,7 @@ export function validSettings(value: (Partial<Settings> & { taskbarFont?: string
   return {
     ...validTiming(value),
     fontFamily,
+    showMainAtLogin: value?.showMainAtLogin === true,
     sidebarCollapsed: value?.sidebarCollapsed === true,
     trayMetric: trayMetric && trayMetrics.has(trayMetric) ? trayMetric : "cpu",
     paused: value?.paused === true,

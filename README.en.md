@@ -23,7 +23,9 @@ NStats follows your system language by default. Open [Settings → Language](doc
 
 Click the taskbar readings on Windows or the menu bar icon on macOS to open Quick View. Select a metric and click **Open NStats** to see its full history.
 
-The first time you open a release build, NStats enables **Launch at login** by default. You can turn it off in **Settings**. If you disable NStats in your system settings, it stays off.
+By default, NStats starts in the taskbar or menu bar when you sign in. To see the dashboard too, turn on **Open main window at login** in **Settings**. Opening NStats manually always shows the dashboard.
+
+You can turn off **Launch at login** in **Settings**. If you disable NStats in your system settings, it stays off.
 
 ## Development
 

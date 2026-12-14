@@ -1,5 +1,5 @@
 import { t, setLocale } from "nsh/i18n";
-import { cleanup, computed, effect, mount, setColorScheme, signal } from "nsh";
+import { cleanup, computed, effect, mount, setColorScheme, signal, untracked } from "nsh";
 import type { Bounds, Point, Size } from "nsh";
 import { Application, Tray, Window, displays, isAvailable } from "nsh/desktop";
 import { platform } from "process";
@@ -77,7 +77,14 @@ function trayPlacement(icon: Bounds): { position: Point; size: Size } {
 
 function App() {
   const { settings, changeSettings, initialized } = createSettings();
-  const showMain = signal(true);
+  const launchAtLogin = createLaunchAtLogin();
+  const showMain = signal(!launchAtLogin.startedAtLogin);
+  if (launchAtLogin.startedAtLogin) {
+    // Read the preference once, before opening any dashboard. Later changes apply next login.
+    effect(() => {
+      if (initialized() && untracked(settings).showMainAtLogin) showMain.set(true);
+    });
+  }
   const page = signal<Page>("overview");
   const language = computed(() => settings().language);
   effect(() => setLocale(language() === "system" ? null : language() === "zh" ? "zh-CN" : "en-US"));
@@ -102,7 +109,6 @@ function App() {
     return trayText(trayMetric, reading());
   });
   const updates = createUpdates(settings, changeSettings, initialized);
-  const launchAtLogin = createLaunchAtLogin();
   const dashboard: DashboardProps = {
     reading, history, settings, status, updatedAt, platform,
     onSettingsChange: changeSettings,

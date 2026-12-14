@@ -156,6 +156,7 @@
   "settings.dark": "深色",
   "settings.font": "全局字体",
   "settings.launchAtLogin": "开机自启",
+  "settings.showMainAtLogin": "自启时打开主界面",
   "settings.releaseOnly": "仅正式版可用",
   "settings.loginApproval": "请在系统设置中允许 NStats 登录时启动。",
   "settings.loginFailed": "无法更新开机自启设置，请重试。",
